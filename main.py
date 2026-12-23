@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Write one line of comedy: a 3 PM text from an empty desk mug.
-
-Deterministic, standard library only. Validates that the entry is a
-single line of 1 to 160 characters before writing it.
-"""
+"""Write the make.fun entry text after validating it."""
 
 from pathlib import Path
 
@@ -12,39 +8,44 @@ ENTRY = (
     "at that email like it owed you money. refill me before we both crash?"
 )
 
-MAX_CHARS = 160
-
 
 def validate(entry: str) -> None:
-    if "\n" in entry or "\r" in entry:
-        raise ValueError("entry must be exactly one line")
-    if not 1 <= len(entry) <= MAX_CHARS:
-        raise ValueError(
-            f"entry must be 1 to {MAX_CHARS} characters, got {len(entry)}"
-        )
+    if not entry or "\n" in entry or "\r" in entry:
+        raise ValueError("entry must be a single non-empty line")
+    if not 1 <= len(entry) <= 160:
+        raise ValueError(f"entry length {len(entry)} is outside 1..160")
+    if entry != entry.strip():
+        raise ValueError("entry must not have leading or trailing whitespace")
+    lowered = entry.lower()
+    for marker in ("mug", "refill", "3pm"):
+        if marker not in lowered:
+            raise ValueError(f"entry is missing marker: {marker}")
 
 
 def write_entry(entry: str) -> list[Path]:
-    written = []
-    targets = [Path("output/entry.txt"), Path("/output/entry.txt")]
-    for target in targets:
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(entry + "\n", encoding="utf-8")
-            written.append(target)
-        except OSError:
-            # The absolute path is only writable in some sandboxes;
-            # the relative output path is the required one.
-            if target == targets[0]:
-                raise
+    written: list[Path] = []
+    local_output = Path(__file__).resolve().parent / "output" / "entry.txt"
+    local_output.parent.mkdir(parents=True, exist_ok=True)
+    local_output.write_text(entry + "\n", encoding="utf-8")
+    written.append(local_output)
+
+    root_output = Path("/output/entry.txt")
+    try:
+        root_output.parent.mkdir(parents=True, exist_ok=True)
+        root_output.write_text(entry + "\n", encoding="utf-8")
+        written.append(root_output)
+    except OSError:
+        # The local output is the required artifact; /output is best effort
+        # for sandboxed runners that mount a writable output directory.
+        pass
     return written
 
 
 def main() -> None:
     validate(ENTRY)
-    written = write_entry(ENTRY)
+    for path in write_entry(ENTRY):
+        print(f"wrote {path}: {len(ENTRY)} chars")
     print(ENTRY)
-    print(f"({len(ENTRY)} characters, written to {', '.join(str(p) for p in written)})")
 
 
 if __name__ == "__main__":
